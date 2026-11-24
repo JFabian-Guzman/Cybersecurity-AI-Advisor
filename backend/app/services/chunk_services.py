@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
@@ -100,6 +100,39 @@ def delete_superseded_chunks(session: Session, scan: Scan) -> int:
     )
     result = cast(CursorResult[Any], session.execute(statement))
     return result.rowcount
+
+
+def get_unembedded_chunks(session: Session, scan_id: uuid.UUID, user_id: uuid.UUID) -> list[tuple[uuid.UUID, str]]:
+    """Return ``(id, content)`` for the scan's chunks that have no embedding yet, in file order.
+
+    Plain tuples rather than ORM objects: the embedding job saves vectors with bulk updates, so a
+    chunk deleted while the job runs is skipped instead of failing the flush.
+    """
+    statement = (
+        select(Chunk.id, Chunk.content)
+        .where(Chunk.scan_id == scan_id, Chunk.user_id == user_id, Chunk.embedding.is_(None))
+        .order_by(Chunk.source_path, Chunk.chunk_index)
+    )
+    return [(row.id, row.content) for row in session.execute(statement)]
+
+
+def save_chunk_embeddings(session: Session, embeddings: list[tuple[uuid.UUID, list[float]]], model: str) -> int:
+    """Store each ``(chunk_id, vector)`` with the model that produced it; return the rows updated.
+
+    A chunk deleted meanwhile (re-scan retention, repository disconnect) matches no row and is
+    ignored. The caller commits.
+    """
+    updated = 0
+    for chunk_id, vector in embeddings:
+        statement = (
+            update(Chunk)
+            .where(Chunk.id == chunk_id)
+            .values(embedding=vector, embedding_model=model)
+            .execution_options(synchronize_session=False)
+        )
+        result = cast(CursorResult[Any], session.execute(statement))
+        updated += result.rowcount
+    return updated
 
 
 def get_chunks_by_scan_id(session: Session, scan_id: uuid.UUID, user_id: uuid.UUID) -> list[Chunk]:
