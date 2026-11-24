@@ -62,4 +62,5 @@ pythonpath = ["."]
 [tool.poe.tasks]
 dev = "python -m app.main"
 worker = "watchfiles 'uv run python -m app.worker' ."
+embedding-worker = "watchfiles 'uv run python -m app.worker embeddings' ."
 test = "pytest"

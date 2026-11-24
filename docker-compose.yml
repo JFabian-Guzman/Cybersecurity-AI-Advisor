@@ -86,6 +86,26 @@ services:
       redis:
         condition: service_healthy
 
+  # Separate process so a long embedding job never blocks scans (ADR-0005). No Docker socket:
+  # embedding only talks to Postgres and the embedding provider.
+  embedding-worker:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    command: uv run python -m app.worker embeddings
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-cybersec}:${POSTGRES_PASSWORD:-cybersec}@postgres:5432/${POSTGRES_DB:-cybersec}
+      REDIS_URL: redis://redis:6379/0
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ./backend:/app
+      - backend_venv:/app/.venv
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   frontend:
     build:
       context: ./frontend
