@@ -113,7 +113,8 @@ to prevent prompt-injection attacks.
 ## Consequences
 
 - `chunk_scan_files` is called from `run_scan` in `jobs.py` (implemented in
-  branch `feature/scan-chunking-pipeline`).
+  branch `feature/scan-chunking-pipeline`). It now runs through `index_scan_files` in
+  `app/jobs/indexing.py`, which `run_scan` in `app/jobs/scan.py` calls.
 - `inspect_repo` in `classify.py` (currently dead code) is the canonical file
   selector that feeds `chunk_scan_files`.
 - The `Chunk` model has no `embedding` column. Sprint 4 will add it once the

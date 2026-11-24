@@ -17,6 +17,11 @@ def get_queue(redis: Redis | None = None) -> Queue:
     return Queue("scans", connection=redis or get_redis())
 
 
+def get_embeddings_queue(redis: Redis | None = None) -> Queue:
+    """Dedicated queue so a large embedding job never delays other users' scans (ADR-0005)."""
+    return Queue("embeddings", connection=redis or get_redis())
+
+
 if __name__ == "__main__":
     redis = get_redis()
     queue = get_queue(redis)
