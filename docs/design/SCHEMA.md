@@ -100,7 +100,9 @@ erDiagram
 
         int token_count
 
-        vector embedding "pgvector, e.g. 1536-dim"
+        vector embedding "pgvector, 768-dim (ADR-0005), nullable"
+
+        text embedding_model "model that produced embedding, nullable"
 
     }
 
