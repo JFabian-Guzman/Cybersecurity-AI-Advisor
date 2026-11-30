@@ -1,2 +1,3 @@
 # Intentionally vulnerable test fixtures — not real secrets
 90b81100c938e7f85eeeaf357c78a46fa4d068c5:fixtures/repo-hardcoded-secrets/Dockerfile:generic-api-key:3
+913f017bde809d586bccb5225d477410ec260e9c:backend/tests/test_redact.py:private-key:164

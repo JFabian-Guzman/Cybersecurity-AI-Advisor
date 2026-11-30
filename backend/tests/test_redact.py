@@ -161,11 +161,11 @@ def test_block_scalar_under_a_secret_name_is_redacted() -> None:
 def test_private_key_body_is_redacted() -> None:
     text = (
         "COPY <<EOF /key.pem\n"
-        "-----BEGIN RSA PRIVATE KEY-----\n"
+        "-----BEGIN RSA PRIVATE KEY-----\n"  # gitleaks:allow
         "MIIEowIBAAKCAQEA\n"
         "-----END RSA PRIVATE KEY-----\n"
         "EOF\n"
-        'inline: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----"\n'
+        'inline: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----"\n'  # gitleaks:allow
     )
 
     redacted = redact_secrets(text)
