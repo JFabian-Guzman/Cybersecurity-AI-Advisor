@@ -87,9 +87,10 @@ To prevent a malicious or unusually large repository from exhausting storage:
 
 ## Sprint 4 requirement
 
-Chunks are stored as raw text segments from an untrusted repository.
-**Sprint 4 must sanitise chunk content before inserting it into LLM prompts**
-to prevent prompt-injection attacks.
+Chunks are stored as text segments from an untrusted repository. Secret values are redacted
+before chunking (`app/ingestion/redact.py`), so stored chunks, embeddings and later prompts never
+hold them. **Chunk content must still be sanitised before inserting it into LLM prompts** to
+prevent prompt-injection attacks; that belongs to Q&A prompt assembly.
 
 ---
 

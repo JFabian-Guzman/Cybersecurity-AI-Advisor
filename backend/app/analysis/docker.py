@@ -5,9 +5,8 @@ import os.path
 import re
 from collections.abc import Iterator
 
-from .common import Finding
+from .common import SECRET_KEY_PATTERN, Finding
 
-_SECRET_KEY_PATTERN = re.compile(r"(KEY|SECRET|PASSWORD|PASSWD|TOKEN|CREDENTIAL)", re.IGNORECASE)
 _REMOTE_URL_PATTERN = re.compile(r"^(https?|ftp)://", re.IGNORECASE)
 _VAR_REF_PATTERN = re.compile(r"^\$")
 _FROM_PATTERN = re.compile(r"^(\S+)(?:\s+AS\s+(\S+))?", re.IGNORECASE)
@@ -176,7 +175,7 @@ def _check_secrets(path: str, lines: list[str]) -> list[Finding]:
         for name, value in _parse_key_values(content):
             if not value or _VAR_REF_PATTERN.match(value):
                 continue
-            if not _SECRET_KEY_PATTERN.search(name):
+            if not SECRET_KEY_PATTERN.search(name):
                 continue
 
             if keyword == "ARG":

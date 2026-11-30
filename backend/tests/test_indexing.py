@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.ingestion.classify import classify_file
-from app.jobs.indexing import _collect_text_files
+from app.jobs.indexing import _read_analyzed_files
 
 
 def _write(root: Path, relative_path: str, content: str = "x\n") -> None:
@@ -14,7 +14,7 @@ def _write(root: Path, relative_path: str, content: str = "x\n") -> None:
     path.write_text(content)
 
 
-def test_collect_text_files_keeps_only_docker_and_kubernetes_files(tmp_path: Path) -> None:
+def test_read_analyzed_files_keeps_only_docker_and_kubernetes_files(tmp_path: Path) -> None:
     for relative_path in (
         "Dockerfile",
         "docker-compose.yml",
@@ -33,7 +33,7 @@ def test_collect_text_files_keeps_only_docker_and_kubernetes_files(tmp_path: Pat
     ):
         _write(tmp_path, relative_path)
 
-    collected = {path.replace("\\", "/") for path, _ in _collect_text_files(str(tmp_path))}
+    collected = {path.replace("\\", "/") for path, _ in _read_analyzed_files(str(tmp_path))}
 
     assert collected == {"Dockerfile", "docker-compose.yml", "k8s/deploy.yaml"}
 
@@ -56,3 +56,12 @@ def test_classify_file_detects_secret_files_before_their_extension(
     _write(tmp_path, relative_path)
 
     assert classify_file(str(tmp_path / relative_path)) == category
+
+
+def test_read_analyzed_files_redacts_secret_values(tmp_path: Path) -> None:
+    _write(tmp_path, "Dockerfile", "FROM python:3.14-slim\nENV DB_PASSWORD=hunter2\n")
+
+    [(_, content)] = _read_analyzed_files(str(tmp_path))
+
+    assert "hunter2" not in content
+    assert "DB_PASSWORD=[REDACTED]" in content
