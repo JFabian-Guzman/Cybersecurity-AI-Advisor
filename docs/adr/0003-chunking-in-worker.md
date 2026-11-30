@@ -77,7 +77,7 @@ To prevent a malicious or unusually large repository from exhausting storage:
 
 | Limit | Value | Location |
 |---|---|---|
-| Files chunked | text categories only (`classify_file` result != `"unknown"`) | `chunk_scan_files` caller |
+| Files chunked | analyzed categories only (`classify_file` result in `ANALYZED_CATEGORIES`: `docker`, `kubernetes`) | `chunk_scan_files` caller |
 | Max chunks per file | 50 | `chunk_services.MAX_CHUNKS_PER_FILE` |
 | Max chunks per scan | 2 000 | `chunk_services.MAX_CHUNKS_PER_SCAN` |
 | Decoding errors | `errors="replace"` | caller before `chunk_scan_files` |

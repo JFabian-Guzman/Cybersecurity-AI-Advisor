@@ -13,6 +13,7 @@ from docker.errors import DockerException
 from sqlalchemy.orm import Session
 
 from app.db.db import SessionLocal
+from app.ingestion.classify import ANALYZED_CATEGORIES
 from app.ingestion.clone import clone_repo
 from app.jobs.indexing import enqueue_embed_scan, index_scan_files
 from app.models import Finding
@@ -35,8 +36,6 @@ _SEVERITY_MAP = {
     "LOW": "low",
     "INFO": "info",
 }
-
-_ANALYZER_CATEGORIES = ("docker", "kubernetes")
 
 
 def _run_sandbox(repo_path: str, analyzers: list[str]) -> list[dict]:
@@ -107,7 +106,7 @@ def run_scan(scan_id: uuid.UUID) -> None:
 
             clone_repo(repo.source_ref, tmp_dir, timeout_seconds=SANDBOX_TIMEOUT, max_clone_mb=SANDBOX_MAX_CLONE_MB)
 
-            analyzers = list(_ANALYZER_CATEGORIES)
+            analyzers = list(ANALYZED_CATEGORIES)
             raw_findings = _run_sandbox(tmp_dir, analyzers)
             _save_findings(session, scan, raw_findings)
 

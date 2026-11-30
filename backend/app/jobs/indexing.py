@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from app.db.db import SessionLocal
 from app.embeddings.factory import get_embedding_provider, new_scan_budget
 from app.embeddings.provider import EmbeddingConfigError, EmbeddingError, EmbeddingTask
-from app.ingestion.classify import inspect_repo
+from app.ingestion.classify import ANALYZED_CATEGORIES, inspect_repo
 from app.models.scan import Scan
 from app.services.chunk_services import (
     chunk_scan_files,
@@ -26,11 +26,15 @@ log = structlog.get_logger()
 
 
 def _collect_text_files(repo_path: str) -> list[tuple[str, str]]:
-    """Return (relative_path, content) pairs for all non-unknown files in the repo."""
+    """Return (relative_path, content) pairs for the files the scanner analyzes (Docker, Kubernetes).
+
+    Only those are chunked: they are what findings point at, and every chunk costs an embedding
+    request. Documentation, code, other config and secret files are never sent to the provider.
+    """
     manifest = inspect_repo(repo_path)
     result: list[tuple[str, str]] = []
     for entry in manifest.files:
-        if entry.category == "unknown":
+        if entry.category not in ANALYZED_CATEGORIES:
             continue
         full_path = os.path.join(repo_path, entry.path)
         try:

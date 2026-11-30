@@ -24,6 +24,10 @@ _KIND_PATTERN = re.compile(r"^kind:\s*(\S+)", re.MULTILINE)
 _CONTENT_SNIFF_BYTES = 8192
 _KUBERNETES_DIR_NAMES = {"k8s", "kubernetes", "manifests"}
 
+# Categories the sandbox analyzes. Chunking uses the same set, so Q&A covers the files findings
+# point at.
+ANALYZED_CATEGORIES = ("docker", "kubernetes")
+
 
 def _in_kubernetes_dir(path: str) -> bool:
     parts = path.replace("\\", "/").split("/")[:-1]
@@ -41,9 +45,17 @@ def _content_suggests_kubernetes(full_path: str) -> bool:
     return match is not None and match.group(1) in _K8S_WORKLOAD_KINDS
 
 
+def _looks_like_secret_file(name: str) -> bool:
+    lower_name = name.lower()
+    return "secret" in lower_name or "credential" in lower_name or lower_name.startswith(".env")
+
+
 def classify_file(path: str) -> str:
     name = os.path.basename(path)
     ext = os.path.splitext(name)[1].lower()
+
+    if _looks_like_secret_file(name):
+        return "secret"
 
     if name == "Dockerfile" or ext == ".dockerfile":
         return "docker"
@@ -64,10 +76,6 @@ def classify_file(path: str) -> str:
         return "javascript"
     if ext in (".json", ".toml", ".ini", ".cfg", ".conf"):
         return "config"
-
-    lower_name = name.lower()
-    if "secret" in lower_name or "credential" in lower_name or lower_name.startswith(".env"):
-        return "secret"
 
     if ext in (".sh", ".bash", ".zsh"):
         return "script"
