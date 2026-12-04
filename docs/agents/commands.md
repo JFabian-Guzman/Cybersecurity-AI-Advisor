@@ -3,7 +3,7 @@
 ## Local dev (full stack)
 
 ```bash
-docker compose up --build              # postgres, redis, pgadmin, backend, worker, frontend
+docker compose up --build              # postgres, redis, pgadmin, backend, worker, embedding-worker, frontend
 docker compose --profile sandbox up --build   # also builds/runs the sandbox image standalone
 ```
 
@@ -26,8 +26,15 @@ Worker (consumes the `scans` RQ queue; requires Docker socket access to spawn sa
 uv run python -m app.worker
 ```
 
-`poe dev` / `poe worker` / `poe test` wrap the equivalent commands (see `[tool.poe.tasks]` in
-`backend/pyproject.toml`); `poe worker` also wraps the worker in `watchfiles` for auto-reload.
+Embedding worker (consumes the `embeddings` RQ queue; needs `GEMINI_API_KEY`, no Docker socket):
+
+```bash
+uv run python -m app.worker embeddings
+```
+
+`poe dev` / `poe worker` / `poe embedding-worker` / `poe test` wrap the equivalent commands (see
+`[tool.poe.tasks]` in `backend/pyproject.toml`); the worker tasks also wrap the worker in
+`watchfiles` for auto-reload.
 
 ## Frontend (`frontend/`, pnpm, React 19 + Vite + TS strict)
 

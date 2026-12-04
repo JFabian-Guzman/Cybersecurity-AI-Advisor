@@ -5,10 +5,12 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Integer, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core import config
 from app.models.base import Base
 
 if TYPE_CHECKING:
@@ -19,11 +21,14 @@ class Chunk(Base):
     """A text chunk extracted from a scanned repository file.
 
     Chunks are produced by the worker after the sandbox run completes.
-    They are the raw material for RAG retrieval in Sprint 4.
+    They are the raw material for RAG retrieval.
 
-    Design decisions (see ADR-0003):
-    - No ``embedding`` column this sprint: the vector dimension depends on the
-      LLM provider, which is not yet decided.
+    Design decisions (see ADR-0003 and ADR-0005):
+    - ``embedding`` is a pgvector ``vector(768)``, shared by the Gemini
+      primary provider and the Ollama fallback. NULL means the chunk is not
+      embedded (pending or failed) and it is excluded from retrieval.
+    - ``embedding_model`` records which model produced the vector, so
+      retrieval only compares vectors from the same vector space.
     - ``token_count`` uses the heuristic ``ceil(len(content) / 4)`` so it is
       non-zero and proportional to length without coupling to any tokenizer.
     - ``chunk_index`` restarts from 0 for each (scan, source_path) pair.
@@ -46,6 +51,8 @@ class Chunk(Base):
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     token_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(config.EMBEDDING_DIMENSIONS), nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
 
     scan: Mapped[Scan] = relationship("Scan", back_populates="chunks")

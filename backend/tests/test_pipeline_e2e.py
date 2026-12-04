@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.jobs as jobs
+import app.jobs.scan as scan_job
 from app.db.db import SessionLocal
 from app.main import app
 from app.models import Chunk
@@ -59,8 +60,8 @@ def _fake_sandbox(repo_dir: str, analyzers: list[str]) -> list[dict]:
 
 
 def _run_pipeline(scan_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(jobs, "clone_repo", _fake_clone)
-    monkeypatch.setattr(jobs, "_run_sandbox", _fake_sandbox)
+    monkeypatch.setattr(scan_job, "clone_repo", _fake_clone)
+    monkeypatch.setattr(scan_job, "_run_sandbox", _fake_sandbox)
     jobs.run_scan(scan_id)
 
 
@@ -133,8 +134,8 @@ def test_failed_scan_produces_no_chunks(monkeypatch: pytest.MonkeyPatch) -> None
     def _raise_sandbox(repo_dir: str, analyzers: list[str]) -> list[dict]:
         raise RuntimeError("simulated sandbox failure")
 
-    monkeypatch.setattr(jobs, "clone_repo", _fake_clone)
-    monkeypatch.setattr(jobs, "_run_sandbox", _raise_sandbox)
+    monkeypatch.setattr(scan_job, "clone_repo", _fake_clone)
+    monkeypatch.setattr(scan_job, "_run_sandbox", _raise_sandbox)
     jobs.run_scan(scan_id)
 
     scan_resp = client.get(f"/api/scans/{scan_id}")

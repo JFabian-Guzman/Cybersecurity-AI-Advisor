@@ -10,14 +10,16 @@ from datetime import UTC, datetime
 import docker
 import structlog
 from docker.errors import DockerException
+from sqlalchemy.orm import Session
 
 from app.db.db import SessionLocal
-from app.ingestion.classify import inspect_repo
+from app.ingestion.classify import ANALYZED_CATEGORIES
 from app.ingestion.clone import clone_repo
+from app.jobs.indexing import enqueue_embed_scan, index_scan_files
 from app.models import Finding
+from app.models.scan import Scan
 from app.reporting.generate import generate_report
 from app.schemas.scan import ScanUpdate
-from app.services.chunk_services import chunk_scan_files, delete_superseded_chunks
 from app.services.findings_services import create_finding
 from app.services.scan_services import get_scan, update_scan
 
@@ -34,8 +36,6 @@ _SEVERITY_MAP = {
     "LOW": "low",
     "INFO": "info",
 }
-
-_ANALYZER_CATEGORIES = ("docker", "kubernetes")
 
 
 def _run_sandbox(repo_path: str, analyzers: list[str]) -> list[dict]:
@@ -72,21 +72,22 @@ def _run_sandbox(repo_path: str, analyzers: list[str]) -> list[dict]:
                 pass
 
 
-def _collect_text_files(repo_path: str) -> list[tuple[str, str]]:
-    """Return (relative_path, content) pairs for all non-unknown files in the repo."""
-    manifest = inspect_repo(repo_path)
-    result: list[tuple[str, str]] = []
-    for entry in manifest.files:
-        if entry.category == "unknown":
-            continue
-        full_path = os.path.join(repo_path, entry.path)
-        try:
-            with open(full_path, encoding="utf-8", errors="replace") as fh:
-                content = fh.read()
-        except OSError:
-            continue
-        result.append((entry.path, content))
-    return result
+def _save_findings(session: Session, scan: Scan, raw_findings: list[dict]) -> None:
+    for item in raw_findings:
+        create_finding(
+            session,
+            Finding(
+                scan_id=scan.id,
+                user_id=scan.user_id,
+                rule_id=item["rule_id"],
+                severity=_SEVERITY_MAP.get(item["severity"], "low"),
+                file_path=item["file"],
+                line_number=item["line"],
+                message=item["message"],
+                remediation=item["remediation"],
+                category=item.get("category", "docker"),
+            ),
+        )
 
 
 def run_scan(scan_id: uuid.UUID) -> None:
@@ -105,46 +106,21 @@ def run_scan(scan_id: uuid.UUID) -> None:
 
             clone_repo(repo.source_ref, tmp_dir, timeout_seconds=SANDBOX_TIMEOUT, max_clone_mb=SANDBOX_MAX_CLONE_MB)
 
-            analyzers = list(_ANALYZER_CATEGORIES)
+            analyzers = list(ANALYZED_CATEGORIES)
             raw_findings = _run_sandbox(tmp_dir, analyzers)
-
-            for item in raw_findings:
-                create_finding(
-                    session,
-                    Finding(
-                        scan_id=scan.id,
-                        user_id=scan.user_id,
-                        rule_id=item["rule_id"],
-                        severity=_SEVERITY_MAP.get(item["severity"], "low"),
-                        file_path=item["file"],
-                        line_number=item["line"],
-                        message=item["message"],
-                        remediation=item["remediation"],
-                        category=item.get("category", "docker"),
-                    ),
-                )
+            _save_findings(session, scan, raw_findings)
 
             generate_report(session, scan_id, scan.user_id)
 
-            try:
-                text_files = _collect_text_files(tmp_dir)
-                chunk_count = chunk_scan_files(session, scan.id, scan.user_id, text_files)
-                superseded_count = delete_superseded_chunks(session, scan)
-                log.info(
-                    "job.chunking_done",
-                    scan_id=str(scan_id),
-                    chunks=chunk_count,
-                    superseded_chunks=superseded_count,
-                )
-            except Exception as chunk_exc:
-                # Without the rollback, a database error here would leave the session unusable and
-                # the status update below would fail the scan. Rolling back also keeps the previous
-                # scan's chunks, since their delete never commits.
-                session.rollback()
-                log.warning("job.chunking_failed", scan_id=str(scan_id), error=str(chunk_exc))
+            # Chunk now, while the clone still exists; a chunking failure never fails the scan.
+            indexed = index_scan_files(session, scan, tmp_dir)
 
             update_scan(session, scan_id, ScanUpdate(status="succeeded", finished_at=datetime.now(UTC)))
             log.info("job.scan_succeeded", scan_id=str(scan_id), findings=len(raw_findings))
+
+            # Embed only when this scan's chunks were written; otherwise there is nothing new to embed.
+            if indexed:
+                enqueue_embed_scan(scan_id)
 
         except Exception as exc:
             session.rollback()

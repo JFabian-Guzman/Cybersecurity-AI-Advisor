@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app.jobs as jobs
+import app.jobs.scan as scan_job
 from app.main import app
 from app.models import Report
 from app.reporting.export import (
@@ -181,8 +182,8 @@ def _run_scan_with_monkeypatch(scan_id: uuid.UUID, monkeypatch: pytest.MonkeyPat
             }
         ]
 
-    monkeypatch.setattr(jobs, "clone_repo", fake_clone)
-    monkeypatch.setattr(jobs, "_run_sandbox", fake_sandbox)
+    monkeypatch.setattr(scan_job, "clone_repo", fake_clone)
+    monkeypatch.setattr(scan_job, "_run_sandbox", fake_sandbox)
     jobs.run_scan(scan_id)
 
 

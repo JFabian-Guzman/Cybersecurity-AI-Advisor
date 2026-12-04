@@ -71,7 +71,8 @@ Embedding does not run inside `run_scan`. When a scan succeeds, `run_scan` enque
 
 ### Data policy
 
-Chunk text is sanitized before it is sent to any provider (ADR-0003 obligation). On the Gemini
+Chunk text is sanitized before it is sent to any provider (ADR-0003 obligation): secret values
+are replaced with `[REDACTED]` when files are chunked (`app/ingestion/redact.py`). On the Gemini
 free tier, prompts may be used to improve Google products and may be read by human reviewers.
 This is acceptable while only public repositories are scanned. Billing must be enabled (paid
 tier, where data is not used for product improvement) before private repository support ships.

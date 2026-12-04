@@ -77,7 +77,7 @@ To prevent a malicious or unusually large repository from exhausting storage:
 
 | Limit | Value | Location |
 |---|---|---|
-| Files chunked | text categories only (`classify_file` result != `"unknown"`) | `chunk_scan_files` caller |
+| Files chunked | analyzed categories only (`classify_file` result in `ANALYZED_CATEGORIES`: `docker`, `kubernetes`) | `chunk_scan_files` caller |
 | Max chunks per file | 50 | `chunk_services.MAX_CHUNKS_PER_FILE` |
 | Max chunks per scan | 2 000 | `chunk_services.MAX_CHUNKS_PER_SCAN` |
 | Decoding errors | `errors="replace"` | caller before `chunk_scan_files` |
@@ -87,9 +87,10 @@ To prevent a malicious or unusually large repository from exhausting storage:
 
 ## Sprint 4 requirement
 
-Chunks are stored as raw text segments from an untrusted repository.
-**Sprint 4 must sanitise chunk content before inserting it into LLM prompts**
-to prevent prompt-injection attacks.
+Chunks are stored as text segments from an untrusted repository. Secret values are redacted
+before chunking (`app/ingestion/redact.py`), so stored chunks, embeddings and later prompts never
+hold them. **Chunk content must still be sanitised before inserting it into LLM prompts** to
+prevent prompt-injection attacks; that belongs to Q&A prompt assembly.
 
 ---
 
@@ -113,7 +114,8 @@ to prevent prompt-injection attacks.
 ## Consequences
 
 - `chunk_scan_files` is called from `run_scan` in `jobs.py` (implemented in
-  branch `feature/scan-chunking-pipeline`).
+  branch `feature/scan-chunking-pipeline`). It now runs through `index_scan_files` in
+  `app/jobs/indexing.py`, which `run_scan` in `app/jobs/scan.py` calls.
 - `inspect_repo` in `classify.py` (currently dead code) is the canonical file
   selector that feeds `chunk_scan_files`.
 - The `Chunk` model has no `embedding` column. Sprint 4 will add it once the

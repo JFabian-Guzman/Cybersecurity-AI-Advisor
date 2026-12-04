@@ -10,6 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 import app.jobs as jobs
+import app.jobs.indexing as indexing
+import app.jobs.scan as scan_job
 from app.db.db import engine
 from app.models import Chunk, Repository, Scan, User
 from app.services.user_services import STUB_USER_ID
@@ -63,8 +65,8 @@ def _failing_sandbox(repo_dir: str, analyzers: list[str]) -> list[dict]:
 
 
 def _run_scan(scan_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch, sandbox: SandboxRunner = _empty_sandbox) -> None:
-    monkeypatch.setattr(jobs, "clone_repo", _fake_clone)
-    monkeypatch.setattr(jobs, "_run_sandbox", sandbox)
+    monkeypatch.setattr(scan_job, "clone_repo", _fake_clone)
+    monkeypatch.setattr(scan_job, "_run_sandbox", sandbox)
     jobs.run_scan(scan_id)
 
 
@@ -119,7 +121,7 @@ def test_chunking_failure_keeps_previous_chunks_and_scan_succeeds(monkeypatch: p
     def failing_chunking(*args: object, **kwargs: object) -> int:
         raise RuntimeError("simulated chunking failure")
 
-    monkeypatch.setattr(jobs, "chunk_scan_files", failing_chunking)
+    monkeypatch.setattr(indexing, "chunk_scan_files", failing_chunking)
     _run_scan(second_scan_id, monkeypatch)
 
     assert _scan_status(second_scan_id) == "succeeded"
