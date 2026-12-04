@@ -7,7 +7,8 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
-from app.models.chunk import Chunk
+from app.embeddings.provider import EmbeddingProvider, EmbeddingTask
+from app.models.chunk import Chunk, RetrievedChunk
 from app.models.scan import Scan
 
 # ---------------------------------------------------------------------------
@@ -143,3 +144,48 @@ def get_chunks_by_scan_id(session: Session, scan_id: uuid.UUID, user_id: uuid.UU
         .order_by(Chunk.source_path, Chunk.chunk_index)
         .all()
     )
+
+
+# ---------------------------------------------------------------------------
+# Retrieval
+# ---------------------------------------------------------------------------
+
+
+def retrieve_chunks(
+    session: Session,
+    provider: EmbeddingProvider,
+    *,
+    scan_id: uuid.UUID,
+    user_id: uuid.UUID,
+    query: str,
+    neighbors: int,
+) -> list[RetrievedChunk]:
+    if neighbors < 1:
+        raise ValueError(f"neighbors must be at least 1, got {neighbors}")
+    if not query.strip():
+        raise ValueError("query must not be blank")
+
+    [query_vector] = provider.embed([query], EmbeddingTask.QUERY)
+
+    distance = Chunk.embedding.cosine_distance(query_vector).label("distance")
+    statement = (
+        select(Chunk.id, Chunk.source_path, Chunk.chunk_index, Chunk.content, distance)
+        .where(
+            Chunk.scan_id == scan_id,
+            Chunk.user_id == user_id,
+            Chunk.embedding.is_not(None),
+            Chunk.embedding_model == provider.model_name,
+        )
+        .order_by(distance, Chunk.source_path, Chunk.chunk_index)
+        .limit(neighbors)
+    )
+    return [
+        RetrievedChunk(
+            id=row.id,
+            source_path=row.source_path,
+            chunk_index=row.chunk_index,
+            content=row.content,
+            score=1.0 - float(row.distance),
+        )
+        for row in session.execute(statement)
+    ]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -65,3 +66,14 @@ class Chunk(Base):
         coupling to any specific tokenizer library.
         """
         return math.ceil(len(content) / 4)
+
+
+@dataclass(frozen=True)
+class RetrievedChunk:
+    """A chunk returned by similarity search; ``score`` is cosine similarity (1 = same direction)."""
+
+    id: uuid.UUID
+    source_path: str
+    chunk_index: int
+    content: str
+    score: float
