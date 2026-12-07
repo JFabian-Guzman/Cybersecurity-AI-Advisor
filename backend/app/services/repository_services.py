@@ -3,10 +3,15 @@ from __future__ import annotations
 import uuid
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Repository, Scan
 from app.schemas.repository import RepositoryCreate
+
+
+class RepositoryAlreadyConnectedError(Exception):
+    """The owner already has a repository with this source."""
 
 
 def get_repository(db: Session, user_id: uuid.UUID, source_ref: str) -> Repository | None:
@@ -25,7 +30,13 @@ def create_repository(db: Session, repository: RepositoryCreate) -> Repository:
         source_ref=repository.source_ref,
     )
     db.add(db_repository)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        # Two concurrent connects can both pass the caller's existence check; the unique
+        # constraint on (user_id, source_ref) lets only one of them insert.
+        db.rollback()
+        raise RepositoryAlreadyConnectedError(repository.source_ref) from exc
     db.refresh(db_repository)
     return db_repository
 
