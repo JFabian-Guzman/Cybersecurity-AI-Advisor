@@ -3,49 +3,65 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.db.db import engine
 from app.main import app
 from app.models import Repository, Scan
+from app.schemas.repository import RepositoryCreate
+from app.services.repository_services import RepositoryAlreadyConnectedError, create_repository
 from app.services.user_services import STUB_USER_ID
 
 client = TestClient(app)
 
 
 def test_connect_repository_returns_repository() -> None:
-    response = client.post(
-        "/api/repositories",
-        json={"url": "https://github.com/example/repo", "name": "test-repo"},
-    )
+    url = f"https://github.com/example/repo-{uuid.uuid4()}"
+    response = client.post("/api/repositories", json={"url": url, "name": "test-repo"})
     assert response.status_code == 201
     data = response.json()
     assert data["name"] == "test-repo"
     assert data["source_type"] == "git_url"
-    assert data["source_ref"] == "https://github.com/example/repo"
+    assert data["source_ref"] == url
     assert "scan_id" not in data
 
 
-def test_connect_repository_is_idempotent_by_source_ref() -> None:
-    body = {
-        "url": "https://github.com/example/idempotent-repo",
-        "name": "idempotent-repo",
-    }
+def test_connect_repository_rejects_duplicate_source_ref() -> None:
+    url = f"https://github.com/example/duplicate-repo-{uuid.uuid4()}"
+    body = {"url": url, "name": "duplicate-repo"}
 
     first = client.post("/api/repositories", json=body)
     second = client.post("/api/repositories", json=body)
 
     assert first.status_code == 201
-    assert second.status_code == 201
-    assert first.json()["id"] == second.json()["id"]
+    assert second.status_code == 409
+    assert second.json()["detail"] == "This repository is already connected."
+    with Session(engine) as session:
+        assert session.query(Repository).filter(Repository.source_ref == url).count() == 1
+
+
+def test_create_repository_rejects_duplicate_that_skips_existence_check() -> None:
+    # Two concurrent connects can both pass the router's existence check; the database
+    # constraint must still stop the second insert.
+    repository = RepositoryCreate(
+        user_id=STUB_USER_ID,
+        name="race-repo",
+        source_type="git_url",
+        source_ref=f"https://github.com/example/race-repo-{uuid.uuid4()}",
+    )
+    with Session(engine) as session:
+        create_repository(session, repository)
+        with pytest.raises(RepositoryAlreadyConnectedError):
+            create_repository(session, repository)
 
 
 def test_create_scan_creates_scan() -> None:
     connect_response = client.post(
         "/api/repositories",
         json={
-            "url": "https://github.com/example/create-scan-repo",
+            "url": f"https://github.com/example/create-scan-repo-{uuid.uuid4()}",
             "name": "create-scan-repo",
         },
     )
@@ -125,7 +141,7 @@ def test_list_repositories_paginates_with_limit_and_offset() -> None:
         client.post(
             "/api/repositories",
             json={
-                "url": f"https://github.com/example/paginated-repo-{i}",
+                "url": f"https://github.com/example/paginated-repo-{i}-{uuid.uuid4()}",
                 "name": f"paginated-repo-{i}",
             },
         )

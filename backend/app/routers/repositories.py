@@ -17,6 +17,7 @@ from app.schemas.repository import (
 )
 from app.schemas.scan import ScanListResponse
 from app.services.repository_services import (
+    RepositoryAlreadyConnectedError,
     count_repositories_by_user,
     create_repository,
     delete_repository,
@@ -36,6 +37,8 @@ log = structlog.get_logger()
 
 router = APIRouter(prefix="/api/repositories", tags=["repositories"])
 
+REPOSITORY_ALREADY_CONNECTED = "This repository is already connected."
+
 
 @router.post("", response_model=RepositoryResponse, status_code=201)
 def connect_repository(
@@ -45,8 +48,10 @@ def connect_repository(
 ) -> RepositoryResponse:
     source_ref = str(body.url)
 
-    repository = get_repository(session, current_user.id, source_ref)
-    if repository is None:
+    if get_repository(session, current_user.id, source_ref) is not None:
+        raise HTTPException(status_code=409, detail=REPOSITORY_ALREADY_CONNECTED)
+
+    try:
         repository = create_repository(
             session,
             RepositoryCreate(
@@ -56,8 +61,10 @@ def connect_repository(
                 source_ref=source_ref,
             ),
         )
-        log.info("repository.connected", repo_id=str(repository.id))
+    except RepositoryAlreadyConnectedError:
+        raise HTTPException(status_code=409, detail=REPOSITORY_ALREADY_CONNECTED) from None
 
+    log.info("repository.connected", repo_id=str(repository.id))
     return RepositoryResponse.model_validate(repository)
 
 

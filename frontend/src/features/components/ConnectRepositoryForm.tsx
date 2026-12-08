@@ -77,7 +77,10 @@ export function ConnectRepositoryForm({ onConnected }: ConnectRepositoryFormProp
             required
             placeholder="https://github.com/owner/repo"
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => {
+              setUrl(e.target.value)
+              if (connectRepository.isError) connectRepository.reset()
+            }}
           />
         </div>
         {isError && (

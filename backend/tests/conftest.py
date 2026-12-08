@@ -41,7 +41,7 @@ def create_scan() -> uuid.UUID:
     """
     connect_response = client.post(
         "/api/repositories",
-        json={"url": "https://github.com/example/repo", "name": "test-repo"},
+        json={"url": f"https://github.com/example/repo-{uuid.uuid4()}", "name": "test-repo"},
     )
     assert connect_response.status_code == 201
     repository_id = connect_response.json()["id"]
