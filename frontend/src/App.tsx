@@ -1,4 +1,5 @@
-import { Navigate, Route, Routes } from 'react-router'
+import { Route, Routes } from 'react-router'
+import { NotFoundPage } from './features/components/NotFoundPage'
 import { ScanDashboard } from './features/components/ScanDashboard'
 import { ScanDetailPage } from './features/components/ScanDetailPage'
 
@@ -7,7 +8,7 @@ function App() {
     <Routes>
       <Route path="/" element={<ScanDashboard />} />
       <Route path="/scan/:scanId" element={<ScanDetailPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
 }
