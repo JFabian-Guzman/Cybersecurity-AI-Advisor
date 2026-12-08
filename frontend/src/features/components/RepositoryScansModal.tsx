@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import {
   Dialog,
   DialogContent,
@@ -50,6 +51,7 @@ export function RepositoryScansModal({
   open,
   onOpenChange,
 }: RepositoryScansModalProps) {
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
 
   const { data, isPending } = useScansByRepositoryQuery(
@@ -118,9 +120,7 @@ export function RepositoryScansModal({
                       size="icon"
                       aria-label="View scan details"
                       title="View scan details"
-                      onClick={() => {
-                        // TODO: implement scan detail view
-                      }}
+                      onClick={() => navigate(`/scan/${scan.id}`)}
                     >
                       <Info className="size-5" />
                     </Button>

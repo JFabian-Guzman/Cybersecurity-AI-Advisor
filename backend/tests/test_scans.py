@@ -137,6 +137,49 @@ def test_get_scan_owned_by_another_user_is_not_found() -> None:
     assert response.status_code == 404
 
 
+def test_get_scan_returns_scan_detail() -> None:
+    connect_response = client.post(
+        "/api/repositories",
+        json={"url": f"https://github.com/example/repo-{uuid.uuid4()}", "name": "detail-repo"},
+    )
+    repository_id = connect_response.json()["id"]
+    scan_id = client.post("/api/scans", json={"repository_id": repository_id}).json()["id"]
+
+    response = client.get(f"/api/scans/{scan_id}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == scan_id
+    assert data["repository_id"] == repository_id
+    assert data["repository_name"] == "detail-repo"
+    assert data["status"] == "queued"
+    assert data["error"] is None
+    assert data["finished_at"] is None
+    assert data["created_at"] is not None
+
+
+def test_get_failed_scan_returns_its_error() -> None:
+    scan_id = _create_scan()
+    with Session(engine) as session:
+        scan = session.get(Scan, uuid.UUID(scan_id))
+        assert scan is not None
+        scan.status = "failed"
+        scan.error = "Sandbox exited with code 1"
+        session.commit()
+
+    response = client.get(f"/api/scans/{scan_id}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "failed"
+    assert data["error"] == "Sandbox exited with code 1"
+
+
+def test_get_scan_invalid_id_is_unprocessable() -> None:
+    response = client.get("/api/scans/not-a-uuid")
+    assert response.status_code == 422
+
+
 def test_retry_scan_not_found() -> None:
     response = client.post(f"/api/scans/{uuid.uuid4()}/retry")
     assert response.status_code == 404
@@ -401,6 +444,21 @@ def test_get_report_conflict_while_not_succeeded() -> None:
     response = client.get(f"/api/scans/{scan_id}/report")
     assert response.status_code == 409
     assert "queued" in response.json()["detail"]
+
+
+def test_get_report_conflict_for_failed_scan() -> None:
+    scan_id = _create_scan()
+    with Session(engine) as session:
+        scan = session.get(Scan, uuid.UUID(scan_id))
+        assert scan is not None
+        scan.status = "failed"
+        scan.error = "Sandbox exited with code 1"
+        session.commit()
+
+    response = client.get(f"/api/scans/{scan_id}/report")
+
+    assert response.status_code == 409
+    assert "failed" in response.json()["detail"]
 
 
 def test_get_report_returns_counts() -> None:
