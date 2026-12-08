@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useConnectRepositoryMutation } from '../api/connect-repository'
@@ -10,13 +11,10 @@ import { DisconnectRepositoryDialog } from './DisconnectRepositoryDialog'
 import { useRepositoryByUserQuery } from '../api/get-repositories-by-user'
 import type { Repository } from '../types/repository'
 
-interface ConnectRepositoryFormProps {
-  onConnected: (scanId: string, repositoryName: string) => void
-}
-
 const PAGE_SIZE = 5
 
-export function ConnectRepositoryForm({ onConnected }: ConnectRepositoryFormProps) {
+export function ConnectRepositoryForm() {
+  const navigate = useNavigate()
   const [url, setUrl] = useState('')
   const connectRepository = useConnectRepositoryMutation()
   const createScan = useCreateScanMutation()
@@ -25,20 +23,20 @@ export function ConnectRepositoryForm({ onConnected }: ConnectRepositoryFormProp
   const isError = connectRepository.isError || createScan.isError
   const error = connectRepository.error ?? createScan.error
 
-  const startScan = (repositoryId: string, repositoryName: string) => {
+  const startScan = (repositoryId: string) => {
     createScan.mutate(repositoryId, {
-      onSuccess: (scan) => onConnected(scan.id, repositoryName),
+      onSuccess: (scan) => navigate(`/scan/${scan.id}`),
     })
   }
 
   const handleSubmit = (url: string) => {
     connectRepository.mutate(url, {
-      onSuccess: (repository) => startScan(repository.id, repository.name),
+      onSuccess: (repository) => startScan(repository.id),
     })
   }
 
   const handleRetry = (repository: Repository) => {
-    startScan(repository.id, repository.name)
+    startScan(repository.id)
   }
 
   const [selectedRepository, setSelectedRepository] = useState<Repository | null>(null)
